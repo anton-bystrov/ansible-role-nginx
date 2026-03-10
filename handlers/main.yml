@@ -1,0 +1,7 @@
+---
+- name: restart nginx after restore
+  ansible.builtin.service:
+    name: nginx
+    state: restarted
+  when: ansible_facts.services['nginx.service'] is defined
+  listen: restart nginx after restore

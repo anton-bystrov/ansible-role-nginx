@@ -1,0 +1,10 @@
+---
+- name: Include backup tasks
+  ansible.builtin.include_tasks: backup.yml
+  when: backup_enabled | bool
+
+- name: Include rotation tasks
+  ansible.builtin.include_tasks: rotate.yml
+  when:
+    - backup_enabled | bool
+    - backup_rotation_enabled | bool

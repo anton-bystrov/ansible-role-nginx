@@ -1,0 +1,71 @@
+---
+- name: Generate backup timestamp
+  ansible.builtin.set_fact:
+    backup_timestamp: "{{ ansible_date_time.iso8601_basic_short | regex_replace('T', '_') }}"
+
+- name: Set backup directory path
+  ansible.builtin.set_fact:
+    backup_dest_dir: "{{ backup_base_dir }}/{{ inventory_hostname }}"
+
+- name: Ensure backup directory exists
+  ansible.builtin.file:
+    path: "{{ backup_dest_dir }}"
+    state: directory
+    owner: "{{ backup_owner }}"
+    group: "{{ backup_group }}"
+    mode: "{{ backup_dir_mode }}"
+
+- name: Combine backup paths
+  ansible.builtin.set_fact:
+    _backup_all_paths: "{{ backup_paths + (backup_extra_paths | default([])) }}"
+
+- name: Check which backup paths exist
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ _backup_all_paths }}"
+  register: _backup_paths_stat
+
+- name: Set list of existing paths to back up
+  ansible.builtin.set_fact:
+    _backup_existing_paths: >-
+      {{ _backup_paths_stat.results
+         | selectattr('stat.exists', 'equalto', true)
+         | map(attribute='item')
+         | list }}
+
+- name: Create backup archive
+  ansible.builtin.archive:
+    path: "{{ _backup_existing_paths }}"
+    dest: "{{ backup_dest_dir }}/backup_{{ backup_timestamp }}.tar.{{ backup_archive_format }}"
+    format: "{{ backup_archive_format }}"
+    owner: "{{ backup_owner }}"
+    group: "{{ backup_group }}"
+    mode: "{{ backup_file_mode }}"
+  when: _backup_existing_paths | length > 0
+  register: _backup_result
+
+- name: Record backup metadata
+  ansible.builtin.copy:
+    content: |
+      ---
+      timestamp: "{{ backup_timestamp }}"
+      host: "{{ inventory_hostname }}"
+      created_at: "{{ ansible_date_time.iso8601 }}"
+      paths: {{ _backup_existing_paths | to_nice_yaml | indent(2) }}
+      archive: "backup_{{ backup_timestamp }}.tar.{{ backup_archive_format }}"
+      archive_size: "{{ _backup_result.dest_state | default('unknown') }}"
+    dest: "{{ backup_dest_dir }}/backup_{{ backup_timestamp }}.meta.yml"
+    owner: "{{ backup_owner }}"
+    group: "{{ backup_group }}"
+    mode: "{{ backup_file_mode }}"
+  when: _backup_existing_paths | length > 0
+
+- name: Display backup result
+  ansible.builtin.debug:
+    msg: "Backup created: {{ backup_dest_dir }}/backup_{{ backup_timestamp }}.tar.{{ backup_archive_format }}"
+  when: _backup_existing_paths | length > 0
+
+- name: Warn if no paths found to back up
+  ansible.builtin.debug:
+    msg: "WARNING: No backup paths exist on this host. Skipping backup."
+  when: _backup_existing_paths | length == 0

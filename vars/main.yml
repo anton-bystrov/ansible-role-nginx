@@ -1,0 +1,5 @@
+---
+# Internal variables - do not override
+_backup_supported_formats:
+  - gz
+  - bz2

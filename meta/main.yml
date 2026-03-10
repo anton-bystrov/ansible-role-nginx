@@ -1,0 +1,28 @@
+---
+galaxy_info:
+  role_name: ansible-role-nginx-backup
+  author: anton-bystrov
+  description: Create time-rotatable backups before nginx deployment
+  license: BSD-2-Clause
+  min_ansible_version: "2.10"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+        - noble
+    - name: Debian
+      versions:
+        - bullseye
+        - bookworm
+    - name: EL
+      versions:
+        - "8"
+        - "9"
+  galaxy_tags:
+    - backup
+    - nginx
+    - deploy
+    - rotation
+
+dependencies: []

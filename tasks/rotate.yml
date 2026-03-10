@@ -1,0 +1,82 @@
+---
+- name: Set backup directory for rotation
+  ansible.builtin.set_fact:
+    _rotate_dir: "{{ backup_base_dir }}/{{ inventory_hostname }}"
+
+- name: Find all backup archives
+  ansible.builtin.find:
+    paths: "{{ _rotate_dir }}"
+    patterns: "backup_*.tar.*"
+    file_type: file
+  register: _backup_files
+
+- name: Remove backups older than {{ backup_rotation_max_age_days }} days
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _backup_files.files | selectattr('mtime', 'lt', _max_age_epoch | float) | list }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  vars:
+    _max_age_epoch: "{{ ansible_date_time.epoch | float - (backup_rotation_max_age_days * 86400) }}"
+  when: backup_rotation_max_age_days | int > 0
+
+- name: Remove metadata for age-rotated backups
+  ansible.builtin.find:
+    paths: "{{ _rotate_dir }}"
+    patterns: "backup_*.meta.yml"
+    age: "{{ backup_rotation_max_age_days }}d"
+    file_type: file
+  register: _old_meta_files
+  when: backup_rotation_max_age_days | int > 0
+
+- name: Clean up old metadata files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_meta_files.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: backup_rotation_max_age_days | int > 0
+
+- name: Re-scan backup archives after age rotation
+  ansible.builtin.find:
+    paths: "{{ _rotate_dir }}"
+    patterns: "backup_*.tar.*"
+    file_type: file
+  register: _remaining_backups
+  when: backup_rotation_keep_count | int > 0
+
+- name: Identify excess backups beyond keep count ({{ backup_rotation_keep_count }})
+  ansible.builtin.set_fact:
+    _backups_to_remove: >-
+      {{ _remaining_backups.files
+         | sort(attribute='mtime')
+         | list
+         | slice(0, [(_remaining_backups.files | length) - (backup_rotation_keep_count | int), 0] | max)
+         | list }}
+  when:
+    - backup_rotation_keep_count | int > 0
+    - _remaining_backups.files | length > (backup_rotation_keep_count | int)
+
+- name: Remove excess backup archives
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _backups_to_remove | default([]) }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Remove metadata for count-rotated backups
+  ansible.builtin.file:
+    path: "{{ item.path | regex_replace('\\.tar\\.[a-z0-9]+$', '.meta.yml') }}"
+    state: absent
+  loop: "{{ _backups_to_remove | default([]) }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report rotation result
+  ansible.builtin.debug:
+    msg: >-
+      Rotation complete. Removed {{ _backups_to_remove | default([]) | length }} old backup(s).
+      {{ _remaining_backups.files | default(_backup_files.files) | length - (_backups_to_remove | default([]) | length) }} backup(s) remaining.

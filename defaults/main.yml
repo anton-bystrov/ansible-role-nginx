@@ -1,0 +1,38 @@
+---
+# Backup role defaults
+
+# Enable or disable backup before deploy
+backup_enabled: true
+
+# Base directory where backups are stored
+backup_base_dir: /var/backups/deploy
+
+# List of directories/files to back up before deployment
+backup_paths:
+  - /etc/nginx
+
+# Optional: additional paths to back up (e.g., application data)
+# backup_extra_paths: []
+
+# Backup archive format: "gz" (tar.gz) or "bz2" (tar.bz2)
+backup_archive_format: gz
+
+# Timestamp format used in backup filenames (strftime compatible)
+backup_timestamp_format: "%Y%m%d_%H%M%S"
+
+# --- Rotation settings ---
+
+# Enable automatic rotation of old backups
+backup_rotation_enabled: true
+
+# Maximum number of backups to keep (0 = unlimited, rotation by age only)
+backup_rotation_keep_count: 10
+
+# Maximum age of backups in days (0 = unlimited, rotation by count only)
+backup_rotation_max_age_days: 30
+
+# Owner and group for backup files
+backup_owner: root
+backup_group: root
+backup_dir_mode: "0750"
+backup_file_mode: "0640"

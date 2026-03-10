@@ -1,0 +1,38 @@
+---
+# Restore from a specific backup archive.
+# Usage: include this task file with variable `backup_restore_file` set to the archive path.
+#
+# Example:
+#   - include_role:
+#       name: ansible-role-nginx
+#       tasks_from: restore.yml
+#     vars:
+#       backup_restore_file: /var/backups/deploy/myhost/backup_20260310_120000.tar.gz
+
+- name: Validate restore file is specified
+  ansible.builtin.assert:
+    that:
+      - backup_restore_file is defined
+      - backup_restore_file | length > 0
+    fail_msg: "Variable 'backup_restore_file' must be set to the path of the backup archive to restore."
+
+- name: Check backup archive exists
+  ansible.builtin.stat:
+    path: "{{ backup_restore_file }}"
+  register: _restore_stat
+
+- name: Fail if backup archive does not exist
+  ansible.builtin.fail:
+    msg: "Backup archive not found: {{ backup_restore_file }}"
+  when: not _restore_stat.stat.exists
+
+- name: Extract backup archive to root
+  ansible.builtin.unarchive:
+    src: "{{ backup_restore_file }}"
+    dest: /
+    remote_src: true
+  notify: restart nginx after restore
+
+- name: Display restore result
+  ansible.builtin.debug:
+    msg: "Restored from backup: {{ backup_restore_file }}"
